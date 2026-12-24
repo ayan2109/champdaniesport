@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+test('OTP policy constants and primitives are present',async()=>{const fs=await import('node:fs/promises');const s=await fs.readFile(new URL('../services/otpCore.js',import.meta.url),'utf8');assert.match(s,/OTP_TTL_MS = 5 \* 60 \* 1000/);assert.match(s,/RESEND_COOLDOWN_MS = 60 \* 1000/);assert.match(s,/MAX_ATTEMPTS = 5/);assert.match(s,/createHmac\('sha256'/);assert.match(s,/timingSafeEqual/);});

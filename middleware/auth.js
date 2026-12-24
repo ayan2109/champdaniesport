@@ -1,0 +1,3 @@
+import {authAdmin,db} from '../config/firebase.js';
+export async function requireAuth(req,res,next){try{const token=(req.headers.authorization||'').replace(/^Bearer\s+/i,'');if(!token||!authAdmin)return res.status(401).json({message:'Authentication required.'});const decoded=await authAdmin.verifyIdToken(token);const profile=await db.get(`users/${decoded.uid}`);if(!profile||profile.status!=='active')return res.status(403).json({message:'Account is unavailable.'});req.user={...profile,uid:decoded.uid};next();}catch{return res.status(401).json({message:'Your session is invalid. Please sign in again.'});}}
+export const allow=(...roles)=>(req,res,next)=>roles.includes(req.user?.role)?next():res.status(403).json({message:'You do not have permission for this action.'});

@@ -10,7 +10,15 @@ export async function generateReferralCodes({db, registration, payment}) {
   const referralWaived = registration?.paymentMethod === 'referral'
     && registration?.paymentStatus === 'waived'
     && registration?.referralDiscount?.applied === true;
-  if (!registration || registration.status !== 'confirmed' || (!paymentVerified && !referralWaived) || !registration.captainUid || !registration.tournamentId || !registration.id) return [];
+  // Online receipt submission makes the code visible immediately, but it stays
+  // pending_review until an admin verifies the payment. Pending codes cannot redeem.
+  const receiptSubmitted = registration?.paymentMethod === 'online'
+    && registration?.status === 'confirmed'
+    && registration?.paymentStatus === 'pending_review'
+    && payment?.status === 'pending_review'
+    && Boolean(payment?.receiptUrl || payment?.receiptPublicId);
+  if (!registration || registration.status !== 'confirmed' || (!paymentVerified && !referralWaived && !receiptSubmitted) || !registration.captainUid || !registration.tournamentId || !registration.id) return [];
+  const initialCodeStatus = receiptSubmitted ? 'pending_review' : 'available';
 
   const mappingPath = `referralCodesByRegistration/${registration.tournamentId}/${registration.id}`;
   const existing = await db.get(mappingPath);
@@ -30,6 +38,13 @@ export async function generateReferralCodes({db, registration, payment}) {
       }
     }
     if (existingIds.length !== 1) await db.set(mappingPath, [keepId]);
+    // Once the admin approves payment, promote the already-issued pending code.
+    if (paymentVerified) {
+      await db.ref(`referralCodes/${keepId}`).transaction(current => {
+        if (current?.status === 'pending_review') { current.status = 'available'; current.activatedAt = stamp(); }
+        return current;
+      });
+    }
     return [keepId];
   }
 
@@ -61,7 +76,7 @@ export async function generateReferralCodes({db, registration, payment}) {
       const code = makeCode(), hash = hashCode(code), candidateId = db.key();
       const lookup = await db.ref(`referralCodeLookup/${hash}`).transaction(value => value || candidateId);
       if (!lookup.committed || lookup.snapshot.val() !== candidateId) continue;
-      const record = { id: candidateId, code, codeHash: hash, ownerUid: registration.captainUid, tournamentId: registration.tournamentId, registrationId: registration.id, status: 'available', createdAt: stamp() };
+      const record = { id: candidateId, code, codeHash: hash, ownerUid: registration.captainUid, tournamentId: registration.tournamentId, registrationId: registration.id, status: initialCodeStatus, createdAt: stamp() };
       await db.set(`referralCodes/${candidateId}`, record);
       codeId = candidateId;
     }
@@ -137,7 +152,7 @@ export async function revokeReferralCodesForRegistration({db,tournamentId,regist
   let revoked=0;
   for(const codeId of ids){
     const tx=await db.ref(`referralCodes/${codeId}`).transaction(current=>{
-      if(!current||!['available','reserved'].includes(current.status))return current;
+      if(!current||!['available','reserved','pending_review'].includes(current.status))return current;
       current.status='revoked';current.revokedAt=stamp();current.revokedReason=reason;
       delete current.reservationId;delete current.reservedByUid;delete current.reservedAt;
       return current;

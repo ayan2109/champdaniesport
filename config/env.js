@@ -1,44 +1,9 @@
 import dotenv from 'dotenv';
-import fs from 'node:fs';
 import {fileURLToPath} from 'node:url';
 
 // Resolve the backend env file relative to this module so both
 // `npm run server:dev` from the root and `npm run dev` inside /server work.
-const envFilePath=fileURLToPath(new URL('../.env',import.meta.url));
-dotenv.config({path:envFilePath});
-
-// WhatsApp template settings. The canonical names are *_TEMPLATE_NAME and
-// *_LANGUAGE_CODE; the shorter *_TEMPLATE / *_LANGUAGE names (used by an older
-// root .env.example) are accepted as aliases so a value is never silently ignored.
-// The language code must be the exact Meta locale of the template translation
-// (a template shown as "English" in WhatsApp Manager is `en`, not `en_US`).
-export function resolveWhatsappTemplateConfig(source=process.env){
-  const pick=(...names)=>{
-    for(const name of names){
-      const value=String(source[name]??'').trim();
-      if(value)return {value,name};
-    }
-    return {value:'',name:null};
-  };
-  const template=pick('WHATSAPP_OTP_TEMPLATE_NAME','WHATSAPP_OTP_TEMPLATE');
-  const language=pick('WHATSAPP_OTP_LANGUAGE_CODE','WHATSAPP_OTP_LANGUAGE');
-  return {
-    templateName:template.value||'champdaniesports_otp',
-    templateNameSource:template.name||'default',
-    languageCode:language.value||'en',
-    languageCodeSource:language.name||'default'
-  };
-}
-const whatsappTemplate=resolveWhatsappTemplateConfig();
-
-// Diagnostics only (names, never values): dotenv does NOT override variables that
-// already exist in the OS/shell environment, which silently masks edits to .env.
-export function findShadowedEnvKeys(){
-  try{
-    const parsed=dotenv.parse(fs.readFileSync(envFilePath));
-    return Object.keys(parsed).filter(k=>k.startsWith('WHATSAPP_')||k==='OTP_DELIVERY').filter(k=>process.env[k]!==parsed[k]);
-  }catch{return [];}
-}
+dotenv.config({path:fileURLToPath(new URL('../.env',import.meta.url))});
 
 export const env={
   nodeEnv:process.env.NODE_ENV||'development',
@@ -59,10 +24,8 @@ export const env={
   otpDelivery:process.env.OTP_DELIVERY||'whatsapp',
   whatsappPhoneNumberId:process.env.WHATSAPP_PHONE_NUMBER_ID,
   whatsappAccessToken:process.env.WHATSAPP_ACCESS_TOKEN,
-  whatsappOtpTemplateName:whatsappTemplate.templateName,
-  whatsappOtpTemplateNameSource:whatsappTemplate.templateNameSource,
-  whatsappOtpLanguageCode:whatsappTemplate.languageCode,
-  whatsappOtpLanguageCodeSource:whatsappTemplate.languageCodeSource,
+  whatsappOtpTemplateName:process.env.WHATSAPP_OTP_TEMPLATE_NAME||'champdaniesports_otp',
+  whatsappOtpLanguageCode:process.env.WHATSAPP_OTP_LANGUAGE_CODE||'en',
   whatsappGraphApiVersion:process.env.WHATSAPP_GRAPH_API_VERSION||'v23.0',
   smsApiUrl:process.env.SMS_API_URL,
   smsApiKey:process.env.SMS_API_KEY,

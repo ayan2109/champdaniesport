@@ -172,6 +172,10 @@ r.post('/public/registrations',async(req,res,next)=>{
    if(seen.has(uid))return res.status(400).json({message:`Duplicate UID found: ${uid}`});
    seen.add(uid);players.push({name,ign:name,uid,gameUid:uid,role:i===0?'leader':'member'});
   }
+  const referralEnabled=req.body?.referralEnabled===true;
+  const referralCodes=referralEnabled?(Array.isArray(req.body?.referralCodes)?req.body.referralCodes.map(code=>String(code||'').trim()):[]):[];
+  if(referralEnabled&&(referralCodes.length!==2||referralCodes.some(code=>!code||code.length>60)))return res.status(400).json({message:'Enter both valid referral codes (maximum 60 characters each).'});
+  if(!referralEnabled&&Array.isArray(req.body?.referralCodes)&&req.body.referralCodes.some(code=>String(code||'').trim()))return res.status(400).json({message:'Switch on the referral option before submitting referral codes.'});
   const allTournaments=await db.get('tournaments')||{};
   const tournament=Object.values(allTournaments).filter(t=>t?.status==='registration_open'&&(!Number(t.registrationDeadline)||Number(t.registrationDeadline)>now())).sort((a,b)=>Number(b.createdAt||0)-Number(a.createdAt||0))[0];
   if(!tournament)return res.status(409).json({message:'Team registration is currently unavailable. Please contact CHAMPDANI eSPORTS.'});
@@ -186,7 +190,7 @@ r.post('/public/registrations',async(req,res,next)=>{
    return res.status(409).json({message:'This registration request is already being processed. Please retry shortly.'});
   }
   const createdAt=now();
-  const registration={id:registrationId,tournamentId:tournament.id,tournamentTitle:tournament.title||'',teamName,players,captainName:players[0].name,status:'submitted',paymentStatus:'not_required',registrationMode:'public_form',createdAt,updatedAt:createdAt};
+  const registration={id:registrationId,tournamentId:tournament.id,tournamentTitle:tournament.title||'',teamName,players,captainName:players[0].name,referralEnabled,referralCodes,status:'submitted',paymentStatus:'not_required',registrationMode:'public_form',createdAt,updatedAt:createdAt};
   await db.set(`publicRegistrations/${registrationId}`,registration);
   res.status(201).json({ok:true,registrationId,tournamentId:tournament.id});
  }catch(error){

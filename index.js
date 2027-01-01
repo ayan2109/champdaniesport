@@ -5,6 +5,7 @@ import rateLimit from 'express-rate-limit';
 import { env, findShadowedEnvKeys } from './config/env.js';
 import { buildCorsOptions } from './config/cors.js';
 import authRoutes from './routes/auth.js';
+import adminSessionRoutes from './routes/adminSession.js';
 import platformRoutes from './routes/platform.js';
 import scoringRoutes from './routes/scoring.js';
 import webPushRoutes from './routes/webPush.js';
@@ -31,6 +32,8 @@ app.get('/api/health', (_, res) => res.json({
   dependencies: { firebaseAdmin: firebaseReady },
   time: Date.now()
 }));
+app.use('/api/admin-session', adminSessionRoutes);
+app.use('/api/public/registrations', rateLimit({windowMs:60*60*1000,limit:10,standardHeaders:true,legacyHeaders:false}));
 app.use('/api/auth', rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 30,
